@@ -1,0 +1,10 @@
+# Protect sensitive environment and dependency files from direct HTTP access
+<FilesMatch "^(\.env|\.env\.example|composer\.json|composer\.lock|\.gitignore)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

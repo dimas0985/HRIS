@@ -1,0 +1,17 @@
+# Local configuration & lock files
+.env
+config/database.local.php
+config/installed.lock
+
+# Private uploaded files
+uploads/*
+!uploads/.htaccess
+!uploads/.gitkeep
+
+# Dependencies
+vendor/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
