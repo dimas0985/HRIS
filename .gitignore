@@ -10,8 +10,10 @@ uploads/*
 
 # Dependencies
 vendor/
+vendor.zip
 
 # Logs & OS files
 *.log
+database/backups/
 .DS_Store
 Thumbs.db

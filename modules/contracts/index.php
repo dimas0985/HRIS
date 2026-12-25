@@ -9,6 +9,26 @@ require_once dirname(__DIR__, 2) . '/includes/upload_helper.php';
 $currentUser = guard_hrd();
 $pdo = get_pdo();
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'archive_employee') {
+    if ($currentUser['role'] !== 'super_admin' || !verify_csrf($_POST['csrf_token'] ?? '')) {
+        http_response_code(403); exit('Akses ditolak atau token tidak valid.');
+    }
+    $contractId = (int) ($_POST['contract_id'] ?? 0);
+    $stmt = $pdo->prepare("SELECT ch.employee_id FROM contract_histories ch WHERE ch.id=? AND ch.status IN ('Active','Completed') AND ch.end_date IS NOT NULL AND ch.end_date < CURDATE()
+        AND NOT EXISTS (SELECT 1 FROM contract_histories active WHERE active.employee_id=ch.employee_id AND active.status='Active' AND (active.end_date IS NULL OR active.end_date >= CURDATE()))");
+    $stmt->execute([$contractId]);
+    $archiveEmpId = (int) $stmt->fetchColumn();
+    if ($archiveEmpId > 0) {
+        $pdo->beginTransaction();
+        $pdo->prepare("UPDATE contract_histories SET status='Completed' WHERE id=? AND status='Active'")->execute([$contractId]);
+        $pdo->prepare('UPDATE employees SET archived_at = NOW() WHERE id = ? AND archived_at IS NULL')->execute([$archiveEmpId]);
+        $pdo->commit();
+        log_activity($pdo, 'internal', (int)$currentUser['id'], 'ARCHIVE_EMPLOYEE', 'contracts', json_encode(['employee_id'=>$archiveEmpId,'contract_id'=>$contractId]));
+        flash_set('success', 'Karyawan berhasil diarsipkan.');
+    } else { flash_set('error', 'Pengarsipan ditolak: kontrak belum selesai atau masih ada kontrak aktif.'); }
+    redirect('modules/contracts/index.php');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_contract') {
     if (!verify_csrf($_POST['csrf_token'] ?? '')) {
         flash_set('error', 'Token keamanan tidak valid.');
@@ -150,6 +170,8 @@ include dirname(__DIR__, 2) . '/includes/header.php';
                                     <a href="<?= e(BASE_URL) ?>/modules/employees/download_doc.php?contract_id=<?= (int) $c['id'] ?>" target="_blank"
                                        class="px-2.5 py-1.5 rounded-xl bg-pink-50 text-pink-700 text-xs font-bold">File</a>
                                 <?php endif; ?>
+                                <?php if ($currentUser['role'] === 'super_admin'): ?><a href="<?= e(BASE_URL) ?>/modules/contracts/edit.php?id=<?= (int) $c['id'] ?>" class="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold">Edit</a><?php endif; ?>
+                                <?php if ($currentUser['role'] === 'super_admin' && in_array($c['status'], ['Completed','Active'], true) && $c['end_date'] && $c['end_date'] < date('Y-m-d')): ?><form method="POST" class="inline" onsubmit="return confirm('Arsipkan karyawan ini? Data dan histori tetap disimpan.')"><?= csrf_field() ?><input type="hidden" name="action" value="archive_employee"><input type="hidden" name="contract_id" value="<?= (int)$c['id'] ?>"><button class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">Arsipkan</button></form><?php endif; ?>
                                 <a href="<?= e(BASE_URL) ?>/modules/contracts/history.php?employee_id=<?= (int) $c['employee_id'] ?>"
                                    class="px-3 py-1.5 rounded-xl bg-[#1E294B] text-white text-xs font-bold">Riwayat</a>
                             </td>

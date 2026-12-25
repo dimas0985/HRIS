@@ -49,10 +49,14 @@ $totalDeductions = (float) $r['deductions'] + (float) $r['pph21_amount'] + (floa
         </div>
 
         <div class="bg-white rounded-3xl border border-pink-100 shadow-sm p-6 sm:p-8 space-y-5 text-xs sm:text-sm">
+            <?php if ($r['status'] === 'Draft'): ?>
+                <div class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 font-extrabold text-amber-900">DRAFT — INTERNAL, BUKAN SLIP GAJI RESMI</div>
+            <?php endif; ?>
             <div class="border-b border-pink-100 pb-4 flex justify-between items-start">
                 <div>
                     <h1 class="text-lg font-extrabold text-[#1E294B]"><?= e(strtoupper($company['company_name'])) ?></h1>
                     <p class="text-xs text-slate-500"><?= e($company['company_address']) ?></p>
+                    <p class="text-xs font-bold mt-1 <?= $r['status'] === 'Draft' ? 'text-amber-700' : 'text-slate-600' ?>">STATUS PAYROLL: <?= e($r['status']) ?><?= $r['status'] === 'Draft' ? ' — INTERNAL' : '' ?></p>
                     <p class="text-xs font-bold text-pink-600 mt-1">SLIP GAJI KARYAWAN • PERIODE <?= e(sprintf('%02d/%04d', $r['period_month'], $r['period_year'])) ?></p>
                 </div>
                 <span class="px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">PTKP: <?= e($r['ptkp']) ?> (TER <?= e($r['pph21_ter_category']) ?>)</span>
@@ -91,9 +95,13 @@ $totalDeductions = (float) $r['deductions'] + (float) $r['pph21_amount'] + (floa
             <div class="flex justify-between items-end pt-3 text-xs text-slate-500">
                 <span>Iuran BPJS Perusahaan: <?= e(format_rupiah((float) $r['bpjs_kes_company'] + (float) $r['bpjs_tk_company'])) ?></span>
                 <div class="text-right">
-                    <p>Disahkan oleh,</p>
-                    <p class="font-bold text-[#1E294B] mt-6"><?= e($company['hr_signatory_name']) ?></p>
-                    <p class="text-[11px]"><?= e($company['hr_signatory_title']) ?></p>
+                    <?php if ($r['status'] === 'Draft'): ?>
+                        <p class="font-bold text-amber-700">Belum difinalisasi — tidak sah sebagai slip resmi</p>
+                    <?php else: ?>
+                        <p>Disahkan oleh,</p>
+                        <p class="font-bold text-[#1E294B] mt-6"><?= e($company['hr_signatory_name']) ?></p>
+                        <p class="text-[11px]"><?= e($company['hr_signatory_title']) ?></p>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

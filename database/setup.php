@@ -7,6 +7,8 @@
 require_once dirname(__DIR__) . '/config/database.php';
 require_once __DIR__ . '/migrations/001_initial_schema.php';
 require_once __DIR__ . '/migrations/002_email_tokens.php';
+require_once __DIR__ . '/migrations/003_employee_lifecycle.php';
+require_once __DIR__ . '/migrations/004_payroll_work_days.php';
 
 function seed_ter_references(PDO $pdo): int
 {
@@ -106,6 +108,8 @@ function run_database_setup(): array
     $pdo = get_pdo();
     $migrationResult = run_migration_001($pdo);
     run_migration_002($pdo);
+    run_migration_003($pdo);
+    run_migration_004($pdo);
 
     // Seed company_settings if empty
     $settingsCount = (int) $pdo->query('SELECT COUNT(*) FROM company_settings')->fetchColumn();

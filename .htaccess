@@ -1,5 +1,25 @@
-# Protect sensitive environment and dependency files from direct HTTP access
+Options -Indexes
+
+# Keep repository metadata and internal application directories outside HTTP access.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?:\.git|database|vendor)(?:/|$) - [F,NC,L]
+    RewriteRule (^|/)\.(?:env|git)(?:/|$) - [F,NC,L]
+    RewriteRule \.(?:sql|bak|backup|log|sqlite|zip)$ - [F,NC,L]
+</IfModule>
+
+# Protect sensitive environment, dependency, and archive files from direct HTTP access.
 <FilesMatch "^(\.env|\.env\.example|composer\.json|composer\.lock|\.gitignore)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "^(vendor\.zip|.*\.(sql|bak|backup|log|sqlite|zip))$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

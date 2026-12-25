@@ -5,6 +5,10 @@ require_once dirname(__DIR__, 2) . '/includes/export_helper.php';
 $currentUser = guard_payroll();
 $pdo = get_pdo();
 $format = $_GET['format'] ?? 'excel';
+if (!in_array($format, ['excel', 'pdf', 'payslip_pdf'], true)) {
+    http_response_code(400);
+    exit('Format export tidak valid.');
+}
 $company = get_company_settings($pdo);
 
 if ($format === 'payslip_pdf') {
@@ -23,6 +27,9 @@ if ($format === 'payslip_pdf') {
     }
 
     $totDed = (float) $r['deductions'] + (float) $r['pph21_amount'] + (float) $r['bpjs_kes_employee'] + (float) $r['bpjs_tk_employee'];
+    $draftBanner = $r['status'] === 'Draft' ? '<div style="border:1px solid #f59e0b;background:#fffbeb;color:#92400e;padding:10px;font-weight:bold;margin-bottom:12px;">DRAFT - INTERNAL, BUKAN SLIP GAJI RESMI</div>' : '';
+    $statusLabel = 'STATUS PAYROLL: ' . e($r['status']) . ($r['status'] === 'Draft' ? ' - INTERNAL' : '');
+    $signatoryHtml = $r['status'] === 'Draft' ? '<p style="text-align:right;margin-top:28px;color:#b45309;font-weight:bold;">Belum difinalisasi - tidak sah sebagai slip resmi</p>' : '<p style="text-align:right;margin-top:28px;">Disahkan oleh,<br><br><br><strong>' . e($company['hr_signatory_name']) . '</strong><br>' . e($company['hr_signatory_title']) . '</p>';
     $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
         body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #1E294B; }
         .box { border: 1px solid #f9a8d4; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
@@ -30,9 +37,9 @@ if ($format === 'payslip_pdf') {
         td { padding: 4px 2px; }
         .right { text-align: right; }
         .net { background: #1E294B; color: #fff; padding: 10px 14px; font-weight: bold; font-size: 13px; }
-    </style></head><body>'
+    </style></head><body>' . $draftBanner
         . '<h2 style="margin:0;">' . e(strtoupper($company['company_name'])) . ' — SLIP GAJI KARYAWAN</h2>'
-        . '<p style="margin:2px 0 12px 0;color:#64748b;">' . e($company['company_address']) . ' | Periode ' . sprintf('%02d/%04d', $r['period_month'], $r['period_year']) . '</p>'
+        . '<p style="margin:2px 0 12px 0;color:#64748b;">' . e($company['company_address']) . ' | Periode ' . sprintf('%02d/%04d', $r['period_month'], $r['period_year']) . '<br><strong>' . $statusLabel . '</strong></p>'
         . '<div class="box"><strong>' . e($r['full_name']) . '</strong> (' . e($r['employee_code']) . ')<br>'
         . e($r['position']) . ' — ' . e($r['department']) . ' | PTKP: ' . e($r['ptkp']) . ' (TER ' . e($r['pph21_ter_category']) . ')</div>'
         . '<div class="box"><strong>A. Penghasilan</strong><table>'
@@ -50,7 +57,7 @@ if ($format === 'payslip_pdf') {
         . '<tr><td><strong>Total Potongan</strong></td><td class="right"><strong>-' . e(format_rupiah($totDed)) . '</strong></td></tr>'
         . '</table></div>'
         . '<div class="net">TAKE HOME PAY (NETTO): ' . e(format_rupiah((float) $r['net_salary'])) . '</div>'
-        . '<p style="text-align:right;margin-top:28px;">Disahkan oleh,<br><br><br><strong>' . e($company['hr_signatory_name']) . '</strong><br>' . e($company['hr_signatory_title']) . '</p>'
+        . $signatoryHtml
         . '</body></html>';
 
     log_activity($pdo, 'internal', $currentUser['id'], 'EXPORT_PAYSLIP', 'payroll', "Mengunduh slip gaji PDF ID {$recId}.");
@@ -68,6 +75,7 @@ $st = $pdo->prepare(
 );
 $st->execute([$year, $month]);
 $rowsDb = $st->fetchAll();
+$hasDrafts = count(array_filter($rowsDb, static fn(array $row): bool => $row['status'] === 'Draft')) > 0;
 
 $headers = ['NIK Karyawan', 'Nama', 'Departemen', 'PTKP', 'TER', 'Bruto', 'PPh 21', 'BPJS Kry', 'Gaji Bersih', 'Status'];
 $rows = array_map(fn($r) => [
@@ -80,13 +88,15 @@ $rows = array_map(fn($r) => [
     $format === 'pdf' ? format_rupiah((float) $r['pph21_amount']) : (float) $r['pph21_amount'],
     $format === 'pdf' ? format_rupiah((float) $r['bpjs_kes_employee'] + (float) $r['bpjs_tk_employee']) : ((float) $r['bpjs_kes_employee'] + (float) $r['bpjs_tk_employee']),
     $format === 'pdf' ? format_rupiah((float) $r['net_salary']) : (float) $r['net_salary'],
-    $r['status'],
+    $r['status'] === 'Draft' ? 'Draft - INTERNAL, NOT OFFICIAL' : $r['status'],
 ], $rowsDb);
 
 log_activity($pdo, 'internal', $currentUser['id'], 'EXPORT_PAYROLL', 'payroll', "Export laporan payroll {$month}/{$year} ({$format}).");
 
 if ($format === 'pdf') {
-    $html = build_pdf_report_html("Laporan Payroll Periode {$month}/{$year} — Paycloud HRIS", $company, $headers, $rows);
+    $reportTitle = $hasDrafts ? "Laporan Payroll Internal (Draft termasuk) Periode {$month}/{$year}" : "Laporan Payroll Periode {$month}/{$year}";
+    $html = build_pdf_report_html($reportTitle, $company, $headers, $rows);
     export_pdf_html($html, "Laporan_Payroll_{$year}_{$month}");
 }
-export_excel_table("Laporan Payroll {$month}/{$year}", $headers, $rows, "Laporan_Payroll_{$year}_{$month}");
+$workbookTitle = $hasDrafts ? "Laporan Payroll INTERNAL - Draft termasuk {$month}/{$year}" : "Laporan Payroll {$month}/{$year}";
+export_excel_table($workbookTitle, $headers, $rows, "Laporan_Payroll_{$year}_{$month}");
